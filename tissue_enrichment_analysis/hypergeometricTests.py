@@ -81,7 +81,8 @@ def hgf(gene_list, tissue_df):
         # total number of balls picked out
         n_obs = wanted_sum[name]
         s_tissue = sums_of_tissues[name]
-        p_hash[name] = stats.hypergeom.sf(n_obs, total_balls, s_tissue,
+        # P(X >= n_obs): sf(k) is P(X > k), so use k = n_obs - 1
+        p_hash[name] = stats.hypergeom.sf(n_obs - 1, total_balls, s_tissue,
                                           picked)
         exp_hash[name] = stats.hypergeom.mean(total_balls, s_tissue,
                                               picked)
@@ -112,9 +113,10 @@ def benjamini_hochberg_stepup(p_vals):
         prev_q = q  # update the previous q_value
 
     # prevent the lowest q value from going to zero
-    if np.sum(q_vals == 0) > 0:
+    q_vals = np.asarray(q_vals, dtype=float)
+    if np.any(q_vals == 0) and np.any(q_vals != 0):
         # set the min q-value to 10x less than the smallest non-zero value
-        q_vals[np.where(q_vals == 0)] = np.min(q_vals[np.where(q_vals != 0)])/10
+        q_vals[q_vals == 0] = np.min(q_vals[q_vals != 0])/10
 
     # return q_vals and the index so we can match up each q-value to its index
     return q_vals, index
