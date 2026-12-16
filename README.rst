@@ -56,6 +56,21 @@ Gene enrichment analysis can be generated easily by calling the program via term
 Type
 ``tea -h`` for help and full documentation.
 
+Counting annotations or genes
+-----------------------------
+
+By default, the hypergeometric test counts annotations (gene-term pairs), as
+described in the TEA paper, so a gene with many terms counts many times. To
+count each gene once instead, use ``test='genes'`` in Python or ``-t genes`` in
+the terminal:
+
+``df_results= tea.enrichment_analysis(gene_list, tissue_df, test='genes')``
+
+The two tests give different p-values, and the gene-based test usually reports
+more terms. It is sensitive to how well studied the genes are: a list of
+well-studied genes can look enriched for many terms. Use a background of the
+genes that your experiment could have detected (``-b`` in the terminal).
+
 
 
 Future Work

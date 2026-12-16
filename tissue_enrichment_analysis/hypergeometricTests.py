@@ -28,7 +28,7 @@ def pass_list(user_provided, tissue_dictionary):
     return present
 
 
-def hgf(gene_list, tissue_df):
+def hgf(gene_list, tissue_df, test='annotations'):
     """
     Given a list, returns the p-value for each tissue tested.
 
@@ -41,7 +41,14 @@ def hgf(gene_list, tissue_df):
     for multiple hypothesis testing.
     gene_list should be a list or list-like
     tissue_dictionary should be a pandas df
+    test is what the hypergeometric test counts:
+        `annotations` - every gene-term pair is a ball in the urn, so a gene
+                        with many terms counts many times
+        `genes` - every gene with at least one term is a ball in the urn
     """
+    if test not in ['annotations', 'genes']:
+        raise ValueError('test must be one of `annotations` or `genes`')
+
     # figure out what genes are in the user provided list
     # wanted = pass_list(gene_list, tissue_df)
 
@@ -54,6 +61,10 @@ def hgf(gene_list, tissue_df):
     # total labels in the dictionary
     total_balls = tissue_df.sum().sum()
 
+    if test == 'genes':
+        # a repeated gene must not be counted twice
+        gene_list = list(dict.fromkeys(gene_list))
+
     # slice out the rows from tissue_dictionary that came from the list
     wanted_dictionary = tissue_df.reindex(gene_list)
 
@@ -62,6 +73,11 @@ def hgf(gene_list, tissue_df):
 
     # get the total number of balls provided by the user that are in dictionary
     picked = wanted_sum.sum()
+
+    if test == 'genes':
+        # count genes instead of labels, leaving out genes without any label
+        total_balls = (tissue_df.sum(axis=1) > 0).sum()
+        picked = (wanted_dictionary.sum(axis=1) > 0).sum()
 
     # make a hash with the p-values for enrichment of each tissue.
     p_hash = {}
@@ -135,7 +151,7 @@ def return_enriched_tissues(p_hash, alpha):
 
 
 def enrichment_analysis(gene_list, tissue_df, alpha=0.05, aname='', save=False,
-                        show=False):
+                        show=False, test='annotations'):
     """
     Execute complete enrichment analysis (hypergeometric test, BH correction).
 
@@ -146,6 +162,8 @@ def enrichment_analysis(gene_list, tissue_df, alpha=0.05, aname='', save=False,
     alpha: significance threshold, defaults to 0.05
     aname= filename to use to save results
     show= Whether to print results or not.
+    test= what the hypergeometric test counts, `annotations` (default, as
+    described in the TEA paper) or `genes`
 
     -------
     output:
@@ -162,7 +180,7 @@ def enrichment_analysis(gene_list, tissue_df, alpha=0.05, aname='', save=False,
         raise ValueError('gene_list is empty!')
 
     # calculate the enrichment
-    p_hash, exp_hash, wanted_dic = hgf(gene_list, tissue_df)
+    p_hash, exp_hash, wanted_dic = hgf(gene_list, tissue_df, test=test)
 
     # FDR correct
     q_hash = return_enriched_tissues(p_hash, alpha)
