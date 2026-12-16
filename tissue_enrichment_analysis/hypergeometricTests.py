@@ -12,6 +12,7 @@ An experimental list of gene names
 # -*- coding: utf-8 -*-
 import pandas as pd
 from scipy import stats
+from scipy.special import gammaln
 import numpy as np
 import os
 import sys
@@ -26,6 +27,76 @@ def pass_list(user_provided, tissue_dictionary):
     ind = tissue_dictionary.wbid.isin(user_provided)
     present = tissue_dictionary[ind].wbid
     return present
+
+
+def group_genes(labels_per_gene, max_groups=50, min_size=100):
+    """
+    Sort genes into groups with similar numbers of labels.
+
+    Groups hold roughly equal numbers of genes. Genes with the same number of
+    labels are always in the same group, so there can be fewer groups than
+    max_groups. A dictionary with few genes gets fewer groups, so that they
+    hold about min_size genes or more.
+
+    Returns an array with the group number of each gene.
+    """
+    n_groups = max(1, min(max_groups, len(labels_per_gene)//min_size))
+    edges = np.quantile(labels_per_gene, np.arange(1, n_groups)/n_groups)
+    groups = np.searchsorted(np.unique(edges), labels_per_gene, side='left')
+    return np.unique(groups, return_inverse=True)[1]
+
+
+def matched_test(gene_list, tissue_df):
+    """
+    Compare a gene list with random lists of equally well annotated genes.
+
+    Genes are sorted into groups by their number of labels, and the list is
+    treated as a random draw from each group. The number of genes with a label
+    is then a sum of independent hypergeometric variables, one for each group,
+    and its exact distribution gives the p-value.
+
+    gene_list should be a list or list-like
+    tissue_df should be a pandas df with the wbid as the index
+
+    Returns two arrays, the p-value and the expected number of genes of each
+    tissue.
+    """
+    labels_per_gene = tissue_df.sum(axis=1)
+    tissue_df = tissue_df[labels_per_gene > 0]
+    groups = group_genes(labels_per_gene[labels_per_gene > 0].values)
+    found = tissue_df.values == 1
+    in_list = tissue_df.index.isin(gene_list)
+
+    # only groups with genes from the list matter
+    used = np.unique(groups[in_list])
+    size = np.array([np.sum(groups == g) for g in used])
+    drawn = np.array([np.sum(in_list[groups == g]) for g in used])
+    labelled = np.array([found[groups == g].sum(axis=0) for g in used])
+    observed = found[in_list].sum(axis=0)
+
+    expected = (labelled*(drawn/size)[:, None]).sum(axis=0)
+
+    # log of the factorials, to calculate the hypergeometric probabilities
+    log_fact = gammaln(np.arange(len(tissue_df) + 1) + 1)
+
+    def log_choose(n, k):
+        return log_fact[n] - log_fact[k] - log_fact[n - k]
+
+    p_vals = np.ones(len(observed))
+    for i in np.where(observed > 0)[0]:
+        dist = np.ones(1)  # probability of 0, 1, 2... genes with the label
+        for n, m, k in zip(size, drawn, labelled[:, i]):
+            if k == 0:
+                continue
+            x = np.arange(max(0, m + k - n), min(m, k) + 1)
+            pmf = np.zeros(min(m, k) + 1)
+            pmf[x] = np.exp(log_choose(k, x) + log_choose(n - k, m - x) -
+                            log_choose(n, m))
+            dist = np.convolve(dist, pmf)
+        # add the smallest probabilities first
+        p_vals[i] = min(1, np.sum(dist[observed[i]:][::-1]))
+
+    return p_vals, expected
 
 
 def hgf(gene_list, tissue_df, test='annotations'):
@@ -45,9 +116,12 @@ def hgf(gene_list, tissue_df, test='annotations'):
         `annotations` - every gene-term pair is a ball in the urn, so a gene
                         with many terms counts many times
         `genes` - every gene with at least one term is a ball in the urn
+        `matched` - like `genes`, but only genes with similar numbers of terms
+                    are compared, see matched_test
     """
-    if test not in ['annotations', 'genes']:
-        raise ValueError('test must be one of `annotations` or `genes`')
+    if test not in ['annotations', 'genes', 'matched']:
+        raise ValueError('test must be one of `annotations`, `genes` or ' +
+                         '`matched`')
 
     # figure out what genes are in the user provided list
     # wanted = pass_list(gene_list, tissue_df)
@@ -61,7 +135,7 @@ def hgf(gene_list, tissue_df, test='annotations'):
     # total labels in the dictionary
     total_balls = tissue_df.sum().sum()
 
-    if test == 'genes':
+    if test in ['genes', 'matched']:
         # a repeated gene must not be counted twice
         gene_list = list(dict.fromkeys(gene_list))
 
@@ -82,6 +156,15 @@ def hgf(gene_list, tissue_df, test='annotations'):
     # make a hash with the p-values for enrichment of each tissue.
     p_hash = {}
     exp_hash = {}
+
+    if test == 'matched' and picked > 0:
+        p_vals, expected = matched_test(gene_list, tissue_df)
+        for i, name in enumerate(tissue_df.columns.values):
+            p_hash[name] = p_vals[i]
+            if wanted_sum[name] > 0:
+                exp_hash[name] = expected[i]
+        return p_hash, exp_hash, wanted_dictionary
+
     for i, name in enumerate(tissue_df.columns.values):
         # if the total number of genes is zero, return p= 1 for all tissues
         if picked == 0:
@@ -163,7 +246,8 @@ def enrichment_analysis(gene_list, tissue_df, alpha=0.05, aname='', save=False,
     aname= filename to use to save results
     show= Whether to print results or not.
     test= what the hypergeometric test counts, `annotations` (default, as
-    described in the TEA paper) or `genes`
+    described in the TEA paper), `genes`, or `matched` (genes, compared with
+    genes that have similar numbers of terms)
 
     -------
     output:

@@ -57,8 +57,10 @@ if __name__ == '__main__':
     parser.add_argument('-m', "--melted_name", help='Name for gene_to_terms \
                         file. If none provided, defaults to gene_to_terms.csv', type=str)
     parser.add_argument('-t', '--test', help='What the hypergeometric test \
-                        counts: `annotations` (gene-term pairs, default) or \
-                        `genes`', choices=['annotations', 'genes'],
+                        counts: `annotations` (gene-term pairs, default), \
+                        `genes`, or `matched` (genes, compared with genes \
+                        that have similar numbers of terms)',
+                        choices=['annotations', 'genes', 'matched'],
                         default='annotations')
     args = parser.parse_args()
 
