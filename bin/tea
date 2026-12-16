@@ -56,6 +56,10 @@ if __name__ == '__main__':
                         type=str)
     parser.add_argument('-m', "--melted_name", help='Name for gene_to_terms \
                         file. If none provided, defaults to gene_to_terms.csv', type=str)
+    parser.add_argument('-t', '--test', help='What the hypergeometric test \
+                        counts: `annotations` (gene-term pairs, default) or \
+                        `genes`', choices=['annotations', 'genes'],
+                        default='annotations')
     args = parser.parse_args()
 
     gl_name = args.gene_list
@@ -103,7 +107,8 @@ if __name__ == '__main__':
 
     # perform enrichment analysis:
     df_results = hgt.enrichment_analysis(gene_list.wbid.unique(), dictionary,
-                                         alpha=q, show=False)
+                                         alpha=q, show=False,
+                                         test=args.test)
 
     dfname = title + '.tsv'
     df_results.to_csv(dfname, index=False, sep='\t')
