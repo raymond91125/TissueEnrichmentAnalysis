@@ -71,6 +71,11 @@ more terms. It is sensitive to how well studied the genes are: a list of
 well-studied genes can look enriched for many terms. Use a background of the
 genes that your experiment could have detected (``-b`` in the terminal).
 
+To correct for how well studied the genes are, use ``test='matched'`` or
+``-t matched``. It also counts each gene once, but compares your genes only with
+genes that have similar numbers of terms. With a background of fewer than about
+200 genes, it is the same as the gene-based test. This option is experimental.
+
 
 
 Future Work
