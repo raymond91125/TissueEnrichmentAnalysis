@@ -41,7 +41,9 @@ def group_genes(labels_per_gene, max_groups=50, min_size=100):
     Returns an array with the group number of each gene.
     """
     n_groups = max(1, min(max_groups, len(labels_per_gene)//min_size))
-    edges = np.quantile(labels_per_gene, np.arange(1, n_groups)/n_groups)
+    # whole-number positions give the same groups with any version of numpy
+    last = len(labels_per_gene) - 1
+    edges = np.sort(labels_per_gene)[np.arange(1, n_groups)*last//n_groups]
     groups = np.searchsorted(np.unique(edges), labels_per_gene, side='left')
     return np.unique(groups, return_inverse=True)[1]
 
